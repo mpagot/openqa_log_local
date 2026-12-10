@@ -22,12 +22,18 @@ build-backend = "uv_build"
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
+[tool.ruff.format]
+docstring-code-format = true
+
+[tool.ty.terminal]
+error-on-warning = true
+
 [dependency-groups]
 dev = [
-    "black>=25.11.0",
     "mypy>=1.19.0",
     "pdoc>=15.0.4",
     "pytest>=8.4.2",
     "ruff>=0.14.7",
+    "ty>=0.0.34",
     "types-requests>=2.32.4.20250913",
 ]
