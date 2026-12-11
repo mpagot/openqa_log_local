@@ -29,7 +29,13 @@ import pathlib
 
 import pytest
 
-from openqa_log_local.redact import redact_file, redact_job_details, redact_text
+from openqa_log_local.redact import (
+    extract_hide_secrets_regex,
+    file_contains_redaction_markers,
+    redact_file,
+    redact_job_details,
+    redact_text,
+)
 
 FIXTURES = pathlib.Path(__file__).parent / "fixtures" / "redact"
 
@@ -126,3 +132,61 @@ def test_invalid_extra_key_regex_ignored():
     assert redact_job_details({"settings": {"A_B": "1"}}, extra_key_regex="([") == {
         "settings": {"A_B": "1"}
     }
+
+
+# --- extract_hide_secrets_regex ---------------------------------------------
+
+
+def test_extract_hide_secrets_regex_found():
+    """The setting is extracted from a well-formed details dict."""
+    details = {"settings": {"_HIDE_SECRETS_REGEX": r"MY_CODE_\d+", "OTHER": "x"}}
+    assert extract_hide_secrets_regex(details) == r"MY_CODE_\d+"
+
+
+def test_extract_hide_secrets_regex_absent_or_malformed():
+    """Missing or malformed shapes yield None, never raise."""
+    assert extract_hide_secrets_regex(None) is None
+    assert extract_hide_secrets_regex({}) is None
+    assert extract_hide_secrets_regex({"settings": {}}) is None
+    assert extract_hide_secrets_regex({"settings": "not-a-dict"}) is None
+    assert extract_hide_secrets_regex(
+        {"settings": {"_HIDE_SECRETS_REGEX": ""}}
+    ) is None
+    assert extract_hide_secrets_regex(
+        {"settings": {"_HIDE_SECRETS_REGEX": 42}}
+    ) is None
+
+
+def test_extract_hide_secrets_regex_works_on_redacted_copy():
+    """The setting key is exempt from redaction, so it can be re-extracted
+    from an already-redacted details dict (read path relies on this)."""
+    raw = {"settings": {"_HIDE_SECRETS_REGEX": "ACME", "SCC_REGCODE": "secret-1"}}
+    redacted = redact_job_details(raw, extract_hide_secrets_regex(raw))
+    assert redacted["settings"]["SCC_REGCODE"] == "[REDACTED:keyed-assignment]"
+    assert extract_hide_secrets_regex(redacted) == "ACME"
+
+
+# --- file_contains_redaction_markers -----------------------------------------
+
+
+def test_file_contains_redaction_markers_true(tmp_path):
+    """A file with markers reports True."""
+    p = tmp_path / "serial0.txt"
+    p.write_text("JOBTOKEN=[REDACTED:job-token]\n", encoding="utf-8")
+    assert file_contains_redaction_markers(str(p)) is True
+
+
+def test_file_contains_redaction_markers_false(tmp_path):
+    """A clean text file reports False."""
+    p = tmp_path / "clean.txt"
+    p.write_text("nothing to see\n", encoding="utf-8")
+    assert file_contains_redaction_markers(str(p)) is False
+
+
+def test_file_contains_redaction_markers_never_raises(tmp_path):
+    """Missing files and binary files report False: the check feeds
+    warning messages and must not crash the caller."""
+    assert file_contains_redaction_markers(str(tmp_path / "missing.txt")) is False
+    binary = tmp_path / "shot.png"
+    binary.write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe")
+    assert file_contains_redaction_markers(str(binary)) is False

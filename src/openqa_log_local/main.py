@@ -1,12 +1,21 @@
 """Main module orchestrating client and cache for openQA log management."""
 
+import json
 import logging
+import os
 import re
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 
 from .client import openQAClientWrapper, openQAClientLogDownloadError
 from .cache import openQACache
+from .redact import (
+    contains_redaction_markers,
+    extract_hide_secrets_regex,
+    file_contains_redaction_markers,
+    redact_file,
+    redact_job_details,
+)
 
 
 class openQA_log_local:
@@ -23,6 +32,7 @@ class openQA_log_local:
         max_size: Optional[int] = 1024 * 1024 * 100,  # 100 MB
         time_to_live: Optional[int] = -1,
         logger: Optional[logging.Logger] = None,
+        redact: bool = True,
     ):
         """Initializes the openQA_log_local library.
 
@@ -42,6 +52,8 @@ class openQA_log_local:
                                         than -1. Defaults to -1.
             logger (Optional[logging.Logger]): A logger instance. If None, a
                                              new one is created.
+            redact (bool): Whether to redact secrets from downloaded logs
+                and job details. Defaults to True.
 
         Raises:
             ValueError: If any of the arguments have invalid values.
@@ -50,6 +62,8 @@ class openQA_log_local:
             self.logger = logging.getLogger(__name__)
         else:
             self.logger = logger
+
+        self.redact = redact
 
         # Parse host: accept both bare hostnames and full URLs with scheme.
         scheme: Optional[str] = None
@@ -98,11 +112,46 @@ class openQA_log_local:
             self.logger,
         )
 
+    def _job_hide_secrets_regex(self, job_id: str) -> Optional[str]:
+        """Return the job's _HIDE_SECRETS_REGEX from the cached details,
+        or None if they are not cached (built-in rules only then).
+
+        Cache-only lookup: never contacts the server.
+        """
+        cached = self.cache.get_job_details(job_id)
+        if not cached:
+            self.logger.debug(
+                "Job %s details not in cache; applying built-in redaction rules only.",
+                job_id,
+            )
+            return None
+        return extract_hide_secrets_regex(cached)
+
+    def _redact_cached_file(self, job_id: str, filename: str, path: str) -> None:
+        """Redact a cached log file in place (idempotent).
+
+        On the write path the file was just downloaded; on the read path
+        this heals raw entries left behind by an earlier --no-redact run
+        or a pre-upgrade cache.
+        """
+        if not os.path.exists(path):
+            return
+        if redact_file(path, self._job_hide_secrets_regex(job_id)):
+            self.logger.info(
+                "Healed cached log '%s' for job %s: file was not fully redacted.",
+                filename,
+                job_id,
+            )
+
     def get_details(self, job_id: str) -> Optional[Dict[str, Any]]:
         """Get job details for a specific openQA job.
 
         Start looking for in the cache and eventually fall back to fetch from openQA.
         If sucesfully fetched from opnQA, the data is saved in the cache.
+
+        Redaction (when enabled) is applied before caching and again,
+        idempotently, on cache hits, so a raw entry left by an earlier
+        --no-redact run is sanitized the next time it is read.
 
         Args:
             job_id (str): The job ID.
@@ -115,6 +164,29 @@ class openQA_log_local:
         data = self.cache.get_job_details(job_id)
         if data:
             self.logger.info("Cache hit for job %s details", job_id)
+            if self.redact:
+                # Idempotent re-application; the _HIDE_SECRETS_REGEX
+                # setting survives redaction, so it can be re-extracted
+                # from the cached copy. If the re-redaction changed
+                # anything, the cached entry was raw (earlier --no-redact
+                # run or pre-upgrade cache): heal the cache file too, so
+                # raw bytes do not persist past a default-mode touch.
+                # Extract from the data already loaded above; the setting
+                # key is exempt, so it works on raw and redacted copies.
+                redacted = redact_job_details(data, extract_hide_secrets_regex(data))
+                if redacted != data:
+                    self.cache.write_details(job_id, redacted)
+                    self.logger.info(
+                        "Healed cached details for job %s: entry was not fully redacted.",
+                        job_id,
+                    )
+                data = redacted
+            elif contains_redaction_markers(json.dumps(data)):
+                self.logger.warning(
+                    "Cached details for job %s are already redacted; "
+                    "delete the cache entry to fetch the raw data.",
+                    job_id,
+                )
             return data
         self.logger.info("Cache miss for job %s details", job_id)
         data = self.client.get_job_details(job_id)
@@ -125,6 +197,10 @@ class openQA_log_local:
                 job_id,
             )
             return None
+        if self.redact:
+            # Extract the instance regex from the raw data before
+            # redacting; the setting key is exempt, so it survives.
+            data = redact_job_details(data, extract_hide_secrets_regex(data))
         self.logger.info("Write details to cache")
         self.cache.write_details(job_id, data)
         return data
@@ -205,6 +281,15 @@ class openQA_log_local:
         # Proceed with checking cache and downloading if necessary
         cached_path = self.cache.get_log_filename(job_id, filename)
         if cached_path:
+            if self.redact:
+                self._redact_cached_file(job_id, filename, cached_path)
+            elif file_contains_redaction_markers(cached_path):
+                self.logger.warning(
+                    "Cached log '%s' for job %s is already redacted; "
+                    "delete the cache entry to fetch the raw data.",
+                    filename,
+                    job_id,
+                )
             return cached_path
 
         # If not in cache, download it
@@ -233,4 +318,8 @@ class openQA_log_local:
         except openQAClientLogDownloadError as e:
             self.logger.error(e)
             return None
+        if self.redact:
+            # Details are in cache at this point (fetched above), so the
+            # instance regex is always available on the write path.
+            self._redact_cached_file(job_id, filename, destination_path)
         return self.cache.get_log_filename(job_id, filename)

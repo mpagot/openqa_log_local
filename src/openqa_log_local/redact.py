@@ -125,6 +125,31 @@ def is_secret_key(name: str) -> bool:
     return env_style and bool(_SECRET_KEY_RE.search(name))
 
 
+def extract_hide_secrets_regex(details: Optional[dict[str, Any]]) -> Optional[str]:
+    """Extract the job's _HIDE_SECRETS_REGEX setting from details data.
+
+    The instance-side declaration of extra secret variables lives in the
+    job's ``settings`` dict; it names variables, it is not itself a
+    secret value, so it survives redaction and can be re-extracted from
+    a redacted copy.
+
+    Args:
+        details: Parsed job details as returned by the openQA API, or
+            None.
+
+    Returns:
+        Optional[str]: The regex string, or None if absent, empty, or
+        not a string.
+    """
+    if not isinstance(details, dict):
+        return None
+    settings = details.get("settings")
+    if not isinstance(settings, dict):
+        return None
+    regex = settings.get(_HIDE_SECRETS_REGEX_KEY)
+    return regex if isinstance(regex, str) and regex else None
+
+
 def _compile_extra(pattern: Optional[str]) -> Optional[re.Pattern]:
     """Compile the caller-supplied extra key regex, defensively.
 
@@ -525,3 +550,24 @@ def contains_redaction_markers(text: str) -> bool:
         bool: True if at least one redaction marker is present.
     """
     return bool(MARKER_RE.search(text))
+
+
+def file_contains_redaction_markers(path: str) -> bool:
+    """Return True if a file already contains [REDACTED:...] markers.
+
+    Read-only variant of :func:`contains_redaction_markers` for files.
+    A file that cannot be read or is not valid UTF-8 (binary) simply
+    reports False: this check feeds warning messages, so it must never
+    raise.
+
+    Args:
+        path: Path to the file to inspect (e.g. a cached log).
+
+    Returns:
+        bool: True if at least one redaction marker is present.
+    """
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return contains_redaction_markers(fh.read())
+    except (OSError, UnicodeDecodeError):
+        return False

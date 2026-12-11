@@ -36,14 +36,23 @@ def _handle_errors(func):
     type=click.Choice(["DEBUG", "INFO", "WARNING", "ERROR"], case_sensitive=False),
     help="Set the logging level.",
 )
+@click.option(
+    "--redact/--no-redact",
+    default=True,
+    show_default=True,
+    help="Redact secrets from downloaded logs and job details. Use "
+    "--no-redact to keep raw content (it will persist in the cache "
+    "until a redacting run touches the entry).",
+)
 @click.pass_context
-def cli(ctx, host, log_level):
+def cli(ctx, host, log_level, redact):
     """A CLI to locally collect and inspect logs from openQA.
 
     Files will be locally cached on disk, downloaded and read transparently.
     """
     ctx.ensure_object(dict)
     ctx.obj["HOST"] = host
+    ctx.obj["REDACT"] = redact
 
     # Convert string log level to logging module's constant
     numeric_level = getattr(logging, log_level.upper(), None)
@@ -61,7 +70,7 @@ def cli(ctx, host, log_level):
 @_handle_errors
 def get_details(ctx, job_id):
     """Get job details for a specific openQA job."""
-    oll = openQA_log_local(host=ctx.obj["HOST"])
+    oll = openQA_log_local(host=ctx.obj["HOST"], redact=ctx.obj["REDACT"])
     details = oll.get_details(str(job_id))
     if details is None:
         click.echo(f"Job {job_id} not found.", err=True)
@@ -81,7 +90,7 @@ def get_log_list(ctx, job_id, name_pattern):
 
     Side effects: on cache miss, job details are also fetched and cached.
     """
-    oll = openQA_log_local(host=ctx.obj["HOST"])
+    oll = openQA_log_local(host=ctx.obj["HOST"], redact=ctx.obj["REDACT"])
     log_list = oll.get_log_list(str(job_id), name_pattern)
     for log in log_list:
         click.echo(log)
@@ -99,7 +108,7 @@ def get_log_filename(ctx, job_id, filename):
 
     Side effects: on cache miss, job details and the log list are also fetched and cached.
     """
-    oll = openQA_log_local(host=ctx.obj["HOST"])
+    oll = openQA_log_local(host=ctx.obj["HOST"], redact=ctx.obj["REDACT"])
     log_filename = oll.get_log_filename(str(job_id), filename)
     if log_filename is None:
         click.echo(
