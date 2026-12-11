@@ -27,12 +27,29 @@ class TimeoutHTTPAdapter(HTTPAdapter):
     def __init__(
         self, *args: Any, timeout: tuple[int, int] = (10, 30), **kwargs: Any
     ) -> None:
+        """Create the adapter.
+
+        Args:
+            *args: Positional arguments passed to ``HTTPAdapter``.
+            timeout: Default ``(connect, read)`` timeout applied to every
+                request sent through this adapter. Defaults to ``(10, 30)``.
+            **kwargs: Keyword arguments passed to ``HTTPAdapter``.
+        """
         self.timeout = timeout
         super().__init__(*args, **kwargs)
 
-    def send(  # type: ignore[override]
-        self, request: Any, *args: Any, **kwargs: Any
-    ) -> Any:
+    def send(self, request: Any, *args: Any, **kwargs: Any) -> Any:
+        """Send a request, injecting the default timeout when unset.
+
+        Args:
+            request: The prepared request to send.
+            *args: Positional arguments passed to ``HTTPAdapter.send``.
+            **kwargs: Keyword arguments passed to ``HTTPAdapter.send``;
+                ``timeout`` is set to the adapter default if absent.
+
+        Returns:
+            Any: The response returned by ``HTTPAdapter.send``.
+        """
         kwargs.setdefault("timeout", self.timeout)
         return super().send(request, *args, **kwargs)
 
@@ -142,7 +159,7 @@ class openQAClientWrapper:
             return self._client
 
         if self.scheme is not None:
-            # Scheme is known — connect directly, no probing.
+            # Scheme is known; connect directly, no probing.
             return self._connect_with_scheme(self.scheme)
 
         # Auto-detect: try HTTPS first, fall back to HTTP.

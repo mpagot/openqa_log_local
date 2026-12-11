@@ -27,7 +27,7 @@ class openQA_log_local:
         """Initializes the openQA_log_local library.
 
         Args:
-            host (str): The openQA host — either a bare hostname
+            host (str): The openQA host, either a bare hostname
                 (e.g. 'openqa.opensuse.org') or a full URL with scheme
                 (e.g. 'http://openqa.opensuse.org').  When a scheme is
                 provided, HTTPS/HTTP auto-detection is skipped.

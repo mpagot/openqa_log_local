@@ -1,0 +1,20 @@
+{
+    "id": 22355307,
+    "name": "openqa.opensuse-Tumbleweed-Desktop_x86_64-standard",
+    "state": "done",
+    "result": "failed",
+    "settings": {
+        "VERSION": "Tumbleweed",
+        "FLAVOUR": "Desktop",
+        "DESKTOP": "KDE",
+        "SCC_REGCODE": "INTERNAL-USE-ONLY-deadbeef12345",
+        "SCC_REGCODE_LTSS": "INTERNAL-USE-ONLY-d3ad-b33f",
+        "_HANA_MASTER_PW": "Zumbadumba",
+        "_SECRET_DATABASE_PWD": "s3cr3t",
+        "PUBLIC_CLOUD_CREDENTIALS_URL": "https://example.internal.example.com/creds"
+    },
+    "modules": [
+        {"id": 1, "name": "login", "result": "passed"},
+        {"id": 2, "name": "registration", "result": "failed"}
+    ]
+}

@@ -1,0 +1,9 @@
+{
+  "JOBTOKEN": "[REDACTED:job-token]",
+  "SCC_REGCODE": "[REDACTED:keyed-assignment]",
+  "REG_EXTS_CODES": "[REDACTED:keyed-assignment]",
+  "JSON_CMD_TOKEN": "[REDACTED:keyed-assignment]",
+  "DESKTOP": "KDE",
+  "MACHINEEMULATION": "on",
+  "VIDEO_MODE": "auto"
+}

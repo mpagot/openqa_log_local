@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from click.testing import CliRunner
 
-import openqa_log_local.cli  # noqa: F401 — ensure submodule is loaded
+import openqa_log_local.cli  # noqa: F401, ensure submodule is loaded
 from openqa_log_local.cli import cli
 from openqa_log_local.client import openQAClientConnectionError
 

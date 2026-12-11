@@ -1,0 +1,30 @@
+root@host:~# echo $SCC_REGCODE
+INTERNAL-USE-ONLY-d3ad-b33f
+root@host:~# SUSEConnect -r INTERNAL-USE-ONLY-dead-beef
+Registration completed
+root@host:~# sudo registercloudguest $custom_smt -r $regcode
+registercloudguest: connecting to server
+root@host:~# registercloudguest --force-new -r INTERNAL-USE-ONLY-dead-b33f -e admin@example.com
+System successfully registered
+root@host:~# curl -u admin:SecretPasswordIsHere https://internal.example.com/feed
+HTTP/1.1 200 OK
+root@host:~# curl -s -p rootpw https://192.168.1.10/status
+OK
+root@host:~# ipmitool -I lanplus -H 192.168.1.10 -U admin -P ipmipass123 power status
+Chassis Power is on
+root@host:~# export GITHUB_TOKEN=ghp_abcd1234efgh5678ijkl9012mnop3456qrst
+root@host:~# git clone https://glpat-xypq9876rstsuvwx@gitlab.example.com/group/repo.git
+Cloning into 'repo'...
+root@host:~# curl -H "Authorization: Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.not-a-real-signature" https://api.example.com/v1/me
+{"status":"ok"}
+root@host:~# curl -H "Authorization: Bearer ya29.a0AfH6sKxQvRtWz.b2CdEfGhIjKlMnOpQrStUv.wXyZ0123456789" https://oauth2.example.com/token/info
+{"scope":"email"}
+root@host:~# git clone https://livesecrettoken123456@gitlab.example.com/group/repo.git
+Cloning into 'repo2'...
+root@host:~# cat deploy.pem
+-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7vtESl0YFyRj1DxX0UqkMnZpLbVcXyZ8aB9cDeFgHiJkLmNoPqRsTuVwXyZ0abCdEfGhIjKlMnOpQrStUvWxYzAb
+CdEfGhIjKlMnOpQrStUvWxYzAbCdEfGhIjKlMnOpQrStUvWxYzAbCdEfGhIjKlMnOpQr
+-----END PRIVATE KEY-----
+root@host:~# ls -la /var/log
+total 42
