@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Michele Pagot", email = "michele.pagot@suse.com" }
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "openqa-client>=4.3.1",
     "click",
@@ -16,7 +16,7 @@ dependencies = [
 openqa-log-local = "openqa_log_local.cli:cli"
 
 [build-system]
-requires = ["uv_build>=0.9.11,<0.10.0"]
+requires = ["uv_build>=0.9.11,<0.14"]
 build-backend = "uv_build"
 
 [tool.ruff.lint.pydocstyle]
@@ -33,7 +33,7 @@ dev = [
     "mypy>=1.19.0",
     "pdoc>=15.0.4",
     "pytest>=8.4.2",
-    "ruff>=0.14.7",
-    "ty>=0.0.34",
+    "ruff>=0.17.7",
+    "ty>=1.4.0",
     "types-requests>=2.32.4.20250913",
 ]

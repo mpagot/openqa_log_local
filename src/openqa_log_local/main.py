@@ -4,11 +4,11 @@ import json
 import logging
 import os
 import re
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import urlparse
 
-from .client import openQAClientWrapper, openQAClientLogDownloadError
 from .cache import openQACache
+from .client import openQAClientLogDownloadError, openQAClientWrapper
 from .redact import (
     contains_redaction_markers,
     extract_hide_secrets_regex,
@@ -28,10 +28,10 @@ class openQA_log_local:
     def __init__(
         self,
         host: str,
-        cache_location: Optional[str] = ".cache",
-        max_size: Optional[int] = 1024 * 1024 * 100,  # 100 MB
-        time_to_live: Optional[int] = -1,
-        logger: Optional[logging.Logger] = None,
+        cache_location: str | None = ".cache",
+        max_size: int | None = 1024 * 1024 * 100,  # 100 MB
+        time_to_live: int | None = -1,
+        logger: logging.Logger | None = None,
         redact: bool = True,
     ):
         """Initializes the openQA_log_local library.
@@ -66,7 +66,7 @@ class openQA_log_local:
         self.redact = redact
 
         # Parse host: accept both bare hostnames and full URLs with scheme.
-        scheme: Optional[str] = None
+        scheme: str | None = None
         if not host or not host.strip():
             raise ValueError(f"Invalid host value: '{host}'")
 
@@ -112,7 +112,7 @@ class openQA_log_local:
             self.logger,
         )
 
-    def _job_hide_secrets_regex(self, job_id: str) -> Optional[str]:
+    def _job_hide_secrets_regex(self, job_id: str) -> str | None:
         """Return the job's _HIDE_SECRETS_REGEX from the cached details,
         or None if they are not cached (built-in rules only then).
 
@@ -143,7 +143,7 @@ class openQA_log_local:
                 job_id,
             )
 
-    def get_details(self, job_id: str) -> Optional[Dict[str, Any]]:
+    def get_details(self, job_id: str) -> dict[str, Any] | None:
         """Get job details for a specific openQA job.
 
         Start looking for in the cache and eventually fall back to fetch from openQA.
@@ -160,7 +160,7 @@ class openQA_log_local:
             Optional[Dict[str, Any]]: A dictionary containing job details,
             or None if the job is not found.
         """
-        data: Optional[Dict[str, Any]] = None
+        data: dict[str, Any] | None = None
         data = self.cache.get_job_details(job_id)
         if data:
             self.logger.info("Cache hit for job %s details", job_id)
@@ -205,9 +205,7 @@ class openQA_log_local:
         self.cache.write_details(job_id, data)
         return data
 
-    def get_log_list(
-        self, job_id: str, name_pattern: Optional[str] = None
-    ) -> List[str]:
+    def get_log_list(self, job_id: str, name_pattern: str | None = None) -> list[str]:
         """Get a list of log files associated to an openQA job.
 
         This method does not download any log files.
@@ -223,7 +221,7 @@ class openQA_log_local:
         Returns:
             List[str]: A list of log file names. List can be empty.
         """
-        log_list: Optional[List[str]] = self.cache.get_log_list(job_id)
+        log_list: list[str] | None = self.cache.get_log_list(job_id)
         if not log_list:
             self.logger.info("Cache miss for job %s log list.", job_id)
             # As we are going to fetch the list from the server,
@@ -252,7 +250,7 @@ class openQA_log_local:
             log_list = [item for item in log_list if regex.match(item)]
         return log_list
 
-    def get_log_filename(self, job_id: str, filename: str) -> Optional[str]:
+    def get_log_filename(self, job_id: str, filename: str) -> str | None:
         """Get absolute path with filename of a single log file from the cache.
 
         The file is downloaded to the cache if not already available locally.

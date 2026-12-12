@@ -34,7 +34,8 @@ downloaded result assets this tool caches. The optional
 import functools
 import re
 from collections import Counter
-from typing import Any, Callable, Optional
+from collections.abc import Callable
+from typing import Any
 
 MARKER_RE = re.compile(r"\[REDACTED:[a-z0-9-]+\]")
 
@@ -59,7 +60,7 @@ PLACEHOLDERS = frozenset(
 )
 
 _UUID_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.IGNORECASE
 )
 _URL_NO_USERINFO_RE = re.compile(r"^https?://[^@\s]+")
 
@@ -80,16 +81,14 @@ def _is_known_non_secret(value: str) -> bool:
         return True
     if value.startswith("/"):  # filesystem path
         return True
-    if _URL_NO_USERINFO_RE.match(value) and "@" not in value:
-        # endpoint URL without embedded credentials, not a secret
-        return True
-    return False
+    # endpoint URL without embedded credentials, not a secret
+    return bool(_URL_NO_USERINFO_RE.match(value)) and "@" not in value
 
 
 # Keyed assignments (general-case rule)
 _SECRET_KEY_RE = re.compile(
     r"(?:REG[A-Z0-9_]*CODE|PASSWORD|PASSWD|PWD|(?<![A-Za-z])PW(?![A-Za-z])|SECRET|TOKEN|CREDENTIAL|API[_-]?KEY)",
-    re.I,
+    re.IGNORECASE,
 )
 
 _KEY_ASSIGN_RE = re.compile(
@@ -126,7 +125,7 @@ def is_secret_key(name: str) -> bool:
     return env_style and bool(_SECRET_KEY_RE.search(name))
 
 
-def extract_hide_secrets_regex(details: Optional[dict[str, Any]]) -> Optional[str]:
+def extract_hide_secrets_regex(details: dict[str, Any] | None) -> str | None:
     """Extract the job's _HIDE_SECRETS_REGEX setting from details data.
 
     The instance-side declaration of extra secret variables lives in the
@@ -151,7 +150,7 @@ def extract_hide_secrets_regex(details: Optional[dict[str, Any]]) -> Optional[st
     return regex if isinstance(regex, str) and regex else None
 
 
-def _compile_extra(pattern: Optional[str]) -> Optional[re.Pattern]:
+def _compile_extra(pattern: str | None) -> re.Pattern | None:
     """Compile the caller-supplied extra key regex, defensively.
 
     The pattern is server-provided (``_HIDE_SECRETS_REGEX``); invalid or
@@ -166,7 +165,7 @@ def _compile_extra(pattern: Optional[str]) -> Optional[re.Pattern]:
 
 
 @functools.lru_cache(maxsize=4096)
-def _key_is_secret(key: str, extra: Optional[re.Pattern]) -> bool:
+def _key_is_secret(key: str, extra: re.Pattern | None) -> bool:
     """Decide whether a key name from downloaded data denotes a secret.
 
     Key names are openQA job setting names (from the job details API
@@ -203,7 +202,7 @@ def _marker_for_key(key: str) -> str:
 
 
 def _rule_keyed_assignment(
-    line: str, counts: Counter, extra: Optional[re.Pattern] = None
+    line: str, counts: Counter, extra: re.Pattern | None = None
 ) -> str:
     """General-case rule, runs last: redact secret values in key assignments.
 
@@ -286,8 +285,8 @@ _URL_USERINFO_RE = re.compile(r"(\bhttps?://[^/\s:@\[]+:)([^@\s]+)@")
 # Bare URL token without userinfo colon (https://token@host).
 _URL_TOKEN_RE = re.compile(r"(\bhttps?://)([^@/\s:]+)@")
 _JOB_TOKEN_URL_RE = re.compile(r"(api_token=)(\S+)")
-_BEARER_RE = re.compile(r"(Authorization\s*:\s*Bearer\s+)([^\s\"']+)", re.I)
-_API_KEY_HEADER_RE = re.compile(r"(X-Api-Key\s*:\s*)([^\s\"']+)", re.I)
+_BEARER_RE = re.compile(r"(Authorization\s*:\s*Bearer\s+)([^\s\"']+)", re.IGNORECASE)
+_API_KEY_HEADER_RE = re.compile(r"(X-Api-Key\s*:\s*)([^\s\"']+)", re.IGNORECASE)
 _CURL_U_RE = re.compile(r"(\bcurl\b[^\n]*?\s-u\s+[^:\s]+:)([^\s\"']+)")
 # Only tools whose -p flag takes a password: wget -p means
 # "page requisites" and psql -p means "port number".
@@ -356,7 +355,7 @@ def _apply_secret_value_rules(
 
         def sub(m: re.Match, marker: str = marker, suffix: str = suffix) -> str:
             value = m.group(2)
-            if value.startswith("$") or value.startswith("[REDACTED:"):
+            if value.startswith(("$", "[REDACTED:")):
                 return m.group(0)
             counts[f"redacted:{marker}"] += 1
             return m.group(1) + f"[REDACTED:{marker}]" + suffix
@@ -388,7 +387,7 @@ _XML_TAG_RE = re.compile(
     r"(<(?:password|passwd|pwd|secret|token|reg[_-]?code|api[_-]?key|credential)s?>)"
     r"([^<]+)"
     r"(</)",
-    re.I,
+    re.IGNORECASE,
 )
 
 
@@ -443,9 +442,7 @@ _PEM_END_RE = re.compile(r"^\s*-----END [A-Z ]*PRIVATE KEY-----")
 _LINE_TERMINATOR_RE = re.compile(r"(\r?\n)$")
 
 
-def redact_text(
-    text: str, extra_key_regex: Optional[str] = None
-) -> tuple[str, Counter]:
+def redact_text(text: str, extra_key_regex: str | None = None) -> tuple[str, Counter]:
     """Redact secrets in a block of text.
 
     Args:
@@ -500,7 +497,7 @@ def redact_text(
 
 
 def redact_job_details(
-    data: dict[str, Any], extra_key_regex: Optional[str] = None
+    data: dict[str, Any], extra_key_regex: str | None = None
 ) -> dict[str, Any]:
     """Redact secret-looking values in an openQA job details dict.
 
@@ -544,7 +541,7 @@ def redact_job_details(
     return walk(data)
 
 
-def redact_file(path: str, extra_key_regex: Optional[str] = None) -> bool:
+def redact_file(path: str, extra_key_regex: str | None = None) -> bool:
     """Redact secrets in a file in place, if it is UTF-8 text.
 
     Binary files (screenshots, videos, dumps) are detected via
