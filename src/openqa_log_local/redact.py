@@ -6,7 +6,7 @@ prefixes, structural formats). It cannot catch a password that looks
 like a word or a value echoed without its key. A log known to have held
 a live credential needs that credential rotated, not redacted.
 
-The rule set is scoped to what actually appears in openQA caches:
+The rule set is scoped to what appears in openQA caches:
 ``SCC_REGCODE*`` / ``_HANA_MASTER_PW`` style settings, ``JOBTOKEN``,
 ``SUSEConnect``/``registercloudguest -r <regcode>`` serial output,
 ``curl -u/-p`` and ``ipmitool -P`` flags, URL userinfo and bare URL
@@ -31,9 +31,10 @@ downloaded result assets this tool caches. The optional
 ``_HIDE_SECRETS_REGEX`` job setting and is strictly additive.
 """
 
+import functools
 import re
 from collections import Counter
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 MARKER_RE = re.compile(r"\[REDACTED:[a-z0-9-]+\]")
 
@@ -164,6 +165,7 @@ def _compile_extra(pattern: Optional[str]) -> Optional[re.Pattern]:
         return None
 
 
+@functools.lru_cache(maxsize=4096)
 def _key_is_secret(key: str, extra: Optional[re.Pattern]) -> bool:
     """Decide whether a key name from downloaded data denotes a secret.
 
@@ -175,9 +177,11 @@ def _key_is_secret(key: str, extra: Optional[re.Pattern]) -> bool:
     one); then the built-ins, the :func:`is_secret_key` stems plus the
     client.conf INI words ``secret``/``apisecret``/``api_secret``;
     then ``extra_key_regex``, strictly additive. Deciding whether a
-    matched value is actually safe to keep
+    matched value is safe to keep
     (:func:`_is_known_non_secret`) is the caller's job, not this
     function's.
+
+    Results are memoized per (key, extra) via functools.lru_cache.
     """
     if key == _HIDE_SECRETS_REGEX_KEY:
         return False
@@ -208,9 +212,12 @@ def _rule_keyed_assignment(
     catches any remaining ``key=value`` / ``key: value`` /
     ``key => value`` whose key name denotes a secret (JSON, shell
     env, Perl hashes, INI).
-    Matches whose value turns out not to be a secret are rescanned
-    past the key so prose like ``token:`` cannot shadow a real
-    ``JOBTOKEN=...`` later in the same line.
+
+    Key suffixes are tested longest first (the full key is suffix 0);
+    the first suffix that is a secret key is redacted with its own
+    marker. That is why ``xJOBTOKEN=...`` and ``APW=...`` are caught
+    although their full keys are not secret names. Digits cannot start
+    a key, so suffixes starting with one are skipped.
     """
     parts: list[str] = []
     pos = 0
@@ -218,20 +225,25 @@ def _rule_keyed_assignment(
         key, mid, val = m.group("key"), m.group("mid"), m.group("val")
         quoted = len(val) > 1 and val[0] == val[-1] and val[0] in "\"'"
         inner = val[1:-1] if quoted else val
-        if (
-            not _key_is_secret(key, extra)
-            or MARKER_RE.fullmatch(inner)
-            or _is_known_non_secret(inner)
-        ):
-            # Not a secret: keep the key's first char; resume just past it.
-            parts.append(line[pos : m.start("key") + 1])
-            pos = m.start("key") + 1
+        # A marker or known non-secret value cannot be redacted under
+        # any suffix either, so no suffix test is needed.
+        val_safe = MARKER_RE.fullmatch(inner) or _is_known_non_secret(inner)
+        hit = None
+        if not val_safe:
+            for i, c in enumerate(key):
+                if (c == "_" or c.isalpha()) and _key_is_secret(key[i:], extra):
+                    hit = i
+                    break
+        if hit is None:
+            parts.append(line[pos : m.start("val")])
+            pos = m.start("val")
             continue
+        skey = key[hit:]
         quote = val[0] if quoted else ""
-        marker = f"[REDACTED:{_marker_for_key(key)}]"
-        counts[f"redacted:{_marker_for_key(key)}"] += 1
-        parts.append(line[pos : m.start()])
-        parts.append(f"{key}{mid}{quote}{marker}{quote}")
+        marker = f"[REDACTED:{_marker_for_key(skey)}]"
+        counts[f"redacted:{_marker_for_key(skey)}"] += 1
+        parts.append(line[pos : m.start("key") + hit])
+        parts.append(f"{skey}{mid}{quote}{marker}{quote}")
         pos = m.end()
     parts.append(line[pos:])
     return "".join(parts)
@@ -277,42 +289,70 @@ _JOB_TOKEN_URL_RE = re.compile(r"(api_token=)(\S+)")
 _BEARER_RE = re.compile(r"(Authorization\s*:\s*Bearer\s+)([^\s\"']+)", re.I)
 _API_KEY_HEADER_RE = re.compile(r"(X-Api-Key\s*:\s*)([^\s\"']+)", re.I)
 _CURL_U_RE = re.compile(r"(\bcurl\b[^\n]*?\s-u\s+[^:\s]+:)([^\s\"']+)")
-# Only tools whose -p flag really takes a password: wget -p means
+# Only tools whose -p flag takes a password: wget -p means
 # "page requisites" and psql -p means "port number".
 _P_FLAG_RE = re.compile(r"(\b(?:curl|mysql|sshpass)\b[^\n]*?\s-p\s+)(\S+)")
 _IPMI_P_RE = re.compile(r"(\bipmitool\b[^\n]*?\s-P\s+)(\S+)")
 
-# Structural rule table, in application order: (pattern, marker,
-# literal suffix after the marker). Group 1 of every pattern is the
-# text kept before the secret, group 2 is the secret itself.
-_SECRET_VALUE_RULES: tuple[tuple[re.Pattern, str, str], ...] = (
+# Structural rule table, in application order: (precheck, pattern,
+# marker, literal suffix after the marker). Group 1 of every pattern
+# is the text kept before the secret, group 2 is the secret itself.
+# The precheck is a necessary condition for the pattern to match,
+# tested against the lowercased line; it skips the lazy patterns
+# on lines that cannot match.
+_SECRET_VALUE_RULES: tuple[tuple[Callable[[str], bool], re.Pattern, str, str], ...] = (
     # SUSEConnect / registercloudguest -r|--regcode <regcode>
-    (_REGCMD_RE, "regcode", ""),
+    (
+        lambda low: "suseconnect" in low or "registercloudguest" in low,
+        _REGCMD_RE,
+        "regcode",
+        "",
+    ),
     # https://user:pass@host: username kept (identity, not a secret)
-    (_URL_USERINFO_RE, "url-userinfo", "@"),
+    (lambda low: "://" in low and "@" in low, _URL_USERINFO_RE, "url-userinfo", "@"),
     # https://token@host: bare token, no userinfo colon
-    (_URL_TOKEN_RE, "url-token", "@"),
+    (lambda low: "://" in low and "@" in low, _URL_TOKEN_RE, "url-token", "@"),
     # openQA asset URLs: ?api_token=<job token>
-    (_JOB_TOKEN_URL_RE, "job-token", ""),
+    (lambda low: "api_token=" in low, _JOB_TOKEN_URL_RE, "job-token", ""),
     # HTTP auth headers
-    (_BEARER_RE, "auth-header", ""),
-    (_API_KEY_HEADER_RE, "api-key-header", ""),
+    (
+        lambda low: "authorization" in low and "bearer" in low,
+        _BEARER_RE,
+        "auth-header",
+        "",
+    ),
+    (lambda low: "x-api-key" in low, _API_KEY_HEADER_RE, "api-key-header", ""),
     # Command-line credentials: curl -u user:pass, -p/-P <password>
-    (_CURL_U_RE, "curl-user", ""),
-    (_P_FLAG_RE, "password-flag", ""),
-    (_IPMI_P_RE, "password-flag", ""),
+    (lambda low: "curl" in low and "-u" in low, _CURL_U_RE, "curl-user", ""),
+    (
+        lambda low: (
+            ("curl" in low or "mysql" in low or "sshpass" in low) and "-p" in low
+        ),
+        _P_FLAG_RE,
+        "password-flag",
+        "",
+    ),
+    (lambda low: "ipmitool" in low and "-p" in low, _IPMI_P_RE, "password-flag", ""),
 )
 
 
 def _apply_secret_value_rules(
-    line: str, counts: Counter, rules: tuple[tuple[re.Pattern, str, str], ...]
+    line: str,
+    counts: Counter,
+    rules: tuple[tuple[Callable[[str], bool], re.Pattern, str, str], ...],
 ) -> str:
     """Apply the rule table: replace group 2 with [REDACTED:<marker>].
 
+    Each rule's precheck (a necessary condition for its pattern,
+    checked once per line against the lowercased text) runs first, so
+    the lazy patterns are only evaluated on lines that can match.
     Shell variable values ($...) and existing markers are skipped,
     which keeps re-redaction idempotent.
     """
-    for pattern, marker, suffix in rules:
+    low = line.lower()
+    for precheck, pattern, marker, suffix in rules:
+        if not precheck(low):
+            continue
 
         def sub(m: re.Match, marker: str = marker, suffix: str = suffix) -> str:
             value = m.group(2)
@@ -508,7 +548,7 @@ def redact_file(path: str, extra_key_regex: Optional[str] = None) -> bool:
     """Redact secrets in a file in place, if it is UTF-8 text.
 
     Binary files (screenshots, videos, dumps) are detected via
-    ``UnicodeDecodeError`` and left completely untouched.
+    ``UnicodeDecodeError`` and left untouched.
 
     Args:
         path: Path to the file to sanitize.
@@ -556,9 +596,8 @@ def file_contains_redaction_markers(path: str) -> bool:
     """Return True if a file already contains [REDACTED:...] markers.
 
     Read-only variant of :func:`contains_redaction_markers` for files.
-    A file that cannot be read or is not valid UTF-8 (binary) simply
-    reports False: this check feeds warning messages, so it must never
-    raise.
+    A file that cannot be read or is not valid UTF-8 (binary) reports
+    False: this check feeds warning messages, so it must never raise.
 
     Args:
         path: Path to the file to inspect (e.g. a cached log).

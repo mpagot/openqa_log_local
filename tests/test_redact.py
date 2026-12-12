@@ -134,6 +134,70 @@ def test_invalid_extra_key_regex_ignored():
     }
 
 
+# --- keyed-assignment suffix behavior ---------------------------------------
+#
+# The general-case rule redacts a value when any *suffix* of the matched key is
+# a secret name, not only when the full key is one. That is what catches
+# ``xJOBTOKEN=``, ``myapisecret=`` and ``APW=`` although their full keys are not
+# secret names.
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [
+        # full key not a secret, but the PW suffix is
+        ("APW=hunter2x token", "APW=[REDACTED:keyed-assignment] token"),
+        # INI exact-key suffix (apisecret) inside a longer key
+        ("myapisecret=abc123", "myapisecret=[REDACTED:keyed-assignment]"),
+        # nested assignment in the value: JOBTOKEN caught regardless of prefix
+        ("INFO=xJOBTOKEN=abc123x", "INFO=xJOBTOKEN=[REDACTED:job-token]"),
+        # digit inside the outer key does not block the inner match
+        ("ID9=xJOBTOKEN=abc123x", "ID9=xJOBTOKEN=[REDACTED:job-token]"),
+        # one-character outer key
+        ("A=xJOBTOKEN=abc123x", "A=xJOBTOKEN=[REDACTED:job-token]"),
+        # two boundary stems in one key: the whole value is redacted once
+        ("PPW_PWD=x", "PPW_PWD=[REDACTED:keyed-assignment]"),
+        # full-key redaction, then an independent later match on the same line
+        (
+            "MY_PASSWORD_MANAGER=x PASSWORD=y",
+            "MY_PASSWORD_MANAGER=[REDACTED:keyed-assignment]"
+            " PASSWORD=[REDACTED:keyed-assignment]",
+        ),
+    ],
+)
+def test_keyed_assignment_suffix_redaction(line, expected):
+    result, _ = redact_text(line)
+    assert result == expected
+
+
+def test_keyed_assignment_no_trigger_word_is_untouched():
+    """A line with no trigger word is never routed to the rules, even if a
+    suffix would be a secret key: routing is unchanged by the optimization."""
+    assert redact_text("APWXPW=hunter2x")[0] == "APWXPW=hunter2x"
+
+
+def test_keyed_assignment_same_line_with_trigger_redacts():
+    """The identical assignment IS redacted once a trigger word is present, so
+    the difference above is routing, not the suffix logic."""
+    assert (
+        redact_text("APWXPW=hunter2x token")[0]
+        == "APWXPW=[REDACTED:keyed-assignment] token"
+    )
+
+
+def test_keyed_assignment_marker_value_idempotent():
+    """An existing marker is a known non-secret value under every suffix, so it
+    is left alone (idempotence of heal-on-touch re-redaction)."""
+    line = "XPASSWORD=[REDACTED:keyed-assignment]"
+    assert redact_text(line)[0] == line
+
+
+def test_keyed_assignment_path_value_vetoed_under_suffix():
+    """A path-shaped value is a known non-secret even when the key's suffix is
+    a secret name: the value veto wins over the suffix hit."""
+    assert redact_text("YPASSWORD=/etc/passwd")[0] == "YPASSWORD=/etc/passwd"
+
+
 # --- extract_hide_secrets_regex ---------------------------------------------
 
 
