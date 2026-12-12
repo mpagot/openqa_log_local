@@ -293,7 +293,7 @@ def test_download_log_to_file_success(mock_client_property, app_logger):
         mocked_file.assert_called_once_with(destination_path, "wb")
 
         # Assert that the content was written to the file
-        mocked_file().write.assert_called_once_with(log_content)
+        mocked_file().writelines.assert_called_once_with([log_content])
 
 
 @patch("openqa_log_local.client.openQAClientWrapper.client", new_callable=PropertyMock)

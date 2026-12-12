@@ -1,12 +1,14 @@
 """CLI interface for openqa_log_local."""
 
-import click
-import logging
-import json
 import functools
-from .main import openQA_log_local
-from .client import openQAClientError
+import json
+import logging
 from importlib.metadata import version
+
+import click
+
+from .client import openQAClientError
+from .main import openQA_log_local
 
 
 def _handle_errors(func):
@@ -54,12 +56,9 @@ def cli(ctx, host, log_level, redact):
     ctx.obj["HOST"] = host
     ctx.obj["REDACT"] = redact
 
-    # Convert string log level to logging module's constant
-    numeric_level = getattr(logging, log_level.upper(), None)
-    if not isinstance(numeric_level, int):
-        raise ValueError(f"Invalid log level: {log_level}")
+    # click.Choice validates log_level against the canonical names above
     logging.basicConfig(
-        level=numeric_level,
+        level=log_level,
         format="%(asctime)s %(levelname)s:%(name)s:%(message)s",
     )
 

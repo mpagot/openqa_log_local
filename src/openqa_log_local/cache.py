@@ -1,9 +1,9 @@
 """Cache management for openQA job data and log files."""
 
-import os
-import logging
 import json
-from typing import Any, List, Optional
+import logging
+import os
+from typing import Any
 
 
 class openQACache:
@@ -112,7 +112,7 @@ class openQACache:
         """
         return os.path.join(self.cache_host_dir, f"{job_id}.json")
 
-    def get_job_details(self, job_id: str) -> Optional[dict[str, Any]]:
+    def get_job_details(self, job_id: str) -> dict[str, Any] | None:
         """Retrieves cached job details for a specific job ID.
 
         Args:
@@ -129,7 +129,7 @@ class openQACache:
             return None
         with open(cache_file, "r") as f:
             cached_data = json.load(f)
-            data: Optional[dict[str, Any]] = cached_data.get("job_details")
+            data: dict[str, Any] | None = cached_data.get("job_details")
             if data:
                 return data
             self.logger.info(f"Missing job_details in cached_data for job {job_id}")
@@ -148,7 +148,7 @@ class openQACache:
             try:
                 with open(cache_file, "r") as f:
                     data_to_cache = json.load(f)
-            except (IOError, json.JSONDecodeError) as e:
+            except (OSError, json.JSONDecodeError) as e:
                 self.logger.error(f"Error reading cache for job {job_id}: {e}")
 
         data_to_cache["job_details"] = job_details
@@ -158,10 +158,10 @@ class openQACache:
             with open(cache_file, "w") as f:
                 json.dump(data_to_cache, f)
             self.logger.info(f"Successfully cached metadata for job {job_id}.")
-        except (IOError, TypeError) as e:
+        except (OSError, TypeError) as e:
             self.logger.error(f"Failed to write cache for job {job_id}: {e}")
 
-    def get_log_list(self, job_id: str) -> Optional[List[str]]:
+    def get_log_list(self, job_id: str) -> list[str] | None:
         """Retrieves the cached list of log files for a specific job ID.
 
         Args:
@@ -177,13 +177,13 @@ class openQACache:
             return None
         with open(cache_file, "r") as f:
             cached_data = json.load(f)
-            data: Optional[list[str]] = cached_data.get("log_files")
+            data: list[str] | None = cached_data.get("log_files")
             if data:
                 return data
             self.logger.info(f"Missing log_files in cached_data for job {job_id}")
             return None
 
-    def write_log_list(self, job_id: str, log_files: List[str]) -> None:
+    def write_log_list(self, job_id: str, log_files: list[str]) -> None:
         """Writes the list of log files for a job to the cache file.
 
         This method updates the JSON cache file for a given job ID with the
@@ -199,7 +199,7 @@ class openQACache:
             try:
                 with open(cache_file, "r") as f:
                     data_to_cache = json.load(f)
-            except (IOError, json.JSONDecodeError) as e:
+            except (OSError, json.JSONDecodeError) as e:
                 self.logger.error(f"Error reading cache for job {job_id}: {e}")
 
         data_to_cache["log_files"] = log_files
@@ -208,7 +208,7 @@ class openQACache:
             with open(cache_file, "w") as f:
                 json.dump(data_to_cache, f)
             self.logger.info(f"Successfully cached log list for job {job_id}.")
-        except (IOError, TypeError) as e:
+        except (OSError, TypeError) as e:
             self.logger.error(f"Failed to write log list for job {job_id}: {e}")
 
     def get_log_filename(

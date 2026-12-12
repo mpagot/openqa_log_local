@@ -2,17 +2,15 @@
 
 import logging
 import re
-from typing import Any, List, Optional
-import urllib3
+from typing import Any
 
 import requests
 import requests.exceptions
-from requests.adapters import HTTPAdapter
+import urllib3
 from openqa_client.client import OpenQA_Client
-from openqa_client.exceptions import (
-    ConnectionError as OQAConnectionError,
-    RequestError,
-)
+from openqa_client.exceptions import ConnectionError as OQAConnectionError
+from openqa_client.exceptions import RequestError
+from requests.adapters import HTTPAdapter
 
 
 class TimeoutHTTPAdapter(HTTPAdapter):
@@ -57,25 +55,17 @@ class TimeoutHTTPAdapter(HTTPAdapter):
 class openQAClientError(Exception):
     """Base exception for all openQAClientWrapper errors."""
 
-    pass
-
 
 class openQAClientAPIError(openQAClientError):
     """Raised for errors during openQA API requests."""
-
-    pass
 
 
 class openQAClientConnectionError(openQAClientError):
     """Raised for errors during connection to openQA."""
 
-    pass
-
 
 class openQAClientLogDownloadError(openQAClientError):
     """Raised for error during log file downloads."""
-
-    pass
 
 
 class openQAClientWrapper:
@@ -89,7 +79,7 @@ class openQAClientWrapper:
         self,
         hostname: str,
         logger: logging.Logger,
-        scheme: Optional[str] = None,
+        scheme: str | None = None,
     ) -> None:
         """Initializes the client wrapper.
 
@@ -117,8 +107,8 @@ class openQAClientWrapper:
             raise ValueError(f"Invalid scheme: '{scheme}'. Must be 'http' or 'https'.")
         self.logger = logger
         self.hostname = hostname
-        self._client: Optional[OpenQA_Client] = None
-        self.scheme: Optional[str] = scheme
+        self._client: OpenQA_Client | None = None
+        self.scheme: str | None = scheme
 
         # The openQA web UI is sometimes deployed without a valid certificate
         # for the https connection. We are disabling SSL verification and we
@@ -206,7 +196,7 @@ class openQAClientWrapper:
                 f"Failed to connect to {self.hostname} via {scheme}"
             ) from e
 
-    def get_job_details(self, job_id: str) -> Optional[dict[str, Any]]:
+    def get_job_details(self, job_id: str) -> dict[str, Any] | None:
         """Fetches the details for a specific job from the openQA API.
 
         Args:
@@ -249,7 +239,7 @@ class openQAClientWrapper:
             self.logger.error(error_message)
             raise openQAClientConnectionError(error_message) from e
 
-    def get_log_list(self, job_id: str) -> List[str]:
+    def get_log_list(self, job_id: str) -> list[str]:
         """Get a list of log files associated to an openQA job.
 
         This method does not download any log files. It fetches the
@@ -316,8 +306,7 @@ class openQAClientWrapper:
                 parse=False,
             )
             with open(destination_path, "wb") as f:
-                for chunk in response.iter_content(chunk_size=8192):
-                    f.write(chunk)
+                f.writelines(response.iter_content(chunk_size=8192))
         except requests.exceptions.RequestException as e:
             error_message = f"Failed to download log '{filename}' for job {job_id}: {e}"
             self.logger.error(error_message)
