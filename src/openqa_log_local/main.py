@@ -184,7 +184,7 @@ class openQA_log_local:
             elif contains_redaction_markers(json.dumps(data)):
                 self.logger.warning(
                     "Cached details for job %s are already redacted; "
-                    "delete the cache entry to fetch the raw data.",
+                    "delete the cache entry to fetch the unredacted data.",
                     job_id,
                 )
             return data
@@ -286,7 +286,7 @@ class openQA_log_local:
             elif file_contains_redaction_markers(cached_path):
                 self.logger.warning(
                     "Cached log '%s' for job %s is already redacted; "
-                    "delete the cache entry to fetch the raw data.",
+                    "delete the cache entry to fetch the unredacted data.",
                     filename,
                     job_id,
                 )

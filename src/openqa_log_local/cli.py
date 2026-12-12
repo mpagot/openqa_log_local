@@ -41,8 +41,8 @@ def _handle_errors(func):
     default=True,
     show_default=True,
     help="Redact secrets from downloaded logs and job details. Use "
-    "--no-redact to keep raw content (it will persist in the cache "
-    "until a redacting run touches the entry).",
+    "--no-redact to keep unredacted content (it stays in the cache "
+    "until a redacting run reads the entry).",
 )
 @click.pass_context
 def cli(ctx, host, log_level, redact):
