@@ -1,0 +1,9 @@
+{
+  "JOBTOKEN": "livejobtoken9f8e7d6c5b4a",
+  "SCC_REGCODE": "INTERNAL-USE-ONLY-d3ad-b33f",
+  "REG_EXTS_CODES": "ext-code-aaa;ext-code-bbb",
+  "JSON_CMD_TOKEN": "livecmdtoken77aa88bb",
+  "DESKTOP": "KDE",
+  "MACHINEEMULATION": "on",
+  "VIDEO_MODE": "auto"
+}

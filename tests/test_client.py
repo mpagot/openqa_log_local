@@ -327,7 +327,7 @@ def test_client_direct_scheme_skips_probe(MockOpenQA_Client, app_logger):
     )
     details = client.get_job_details("42")
 
-    # Only one OpenQA_Client should have been created — with http directly
+    # Only one OpenQA_Client should have been created, with http directly
     MockOpenQA_Client.assert_called_once_with(
         server="http://example.com", retries=1, wait=2
     )

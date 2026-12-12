@@ -1,0 +1,14 @@
+[2026-12-10T08:00:01.123456] [info] Resolving 'openqa' (/etc/hosts)
+[2026-12-10T08:00:01.234567] [info] Environment: DESKTOP=KDE VIDEO_MODE=auto
+[2026-12-10T08:00:01.345678] [info] Job token: JOBTOKEN=livejobtoken9f8e7d6c5b4a
+[2026-12-10T08:00:01.456789] [info] SCC_REGCODE=INTERNAL-USE-ONLY-d3ad-b33f
+[2026-12-10T08:00:02.000000] [info] Test API base: https://apiuser:Hunter22!@openqa.example.com/api/v1
+[2026-12-10T08:00:02.111111] [info] Fetching asset https://openqa.example.com/tests/22355307/file/needle.png?api_token=livetoken123456
+[2026-12-10T08:00:02.222222] [info] Config defaults: DB_PASSWORD=changeme API_TOKEN=dummy
+[2026-12-10T08:00:02.333333] [info] Machine emulation enabled
+[2026-12-10T08:00:03.000000] [info] Client config: key = 1234567890ABCDEF secret = s3cr3tAPIvalue1234
+[2026-12-10T08:00:03.111111] [info] Starting: worker --instance 1 --apikey 1234567890ABCDEF --apisecret 1234567890ABCDEF
+[2026-12-10T08:00:03.222222] [info] Starting: worker --instance 2 --apisecret $OPENQA_SECRET
+[2026-12-10T08:00:04.000000] [info] Fetching docs: wget -p -k https://example.com/docs/index.html
+[2026-12-10T08:00:04.111111] [info] DB connect (password via PGPASSWORD env): psql -p 5432 -h db.example.com mydb
+[2026-12-10T08:00:04.222222] [info] Subscription config: <reg_code>INTERNAL-USE-ONLY-deadbeef</reg_code>
